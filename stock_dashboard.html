@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AI Stock Market Prediction Dashboard</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #f5f5f0;
+      --surface: #ffffff;
+      --surface2: #f0ede8;
+      --border: rgba(0,0,0,0.1);
+      --text: #1a1a18;
+      --text2: #5f5e5a;
+      --text3: #888780;
+      --green: #1D9E75;
+      --red: #D85A30;
+      --blue: #378ADD;
+      --amber: #EF9F27;
+      --radius: 10px;
+      --radius-sm: 6px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #1a1a18;
+        --surface: #242422;
+        --surface2: #2c2c2a;
+        --border: rgba(255,255,255,0.1);
+        --text: #f0ede8;
+        --text2: #b4b2a9;
+        --text3: #888780;
+      }
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px;
+    }
+
+    /* ── Top Bar ── */
+    .topbar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 24px;
+      flex-wrap: wrap;
+    }
+    .topbar h1 {
+      font-size: 20px;
+      font-weight: 600;
+      flex: 1;
+      min-width: 200px;
+    }
+    .topbar h1 span { color: var(--blue); }
+    .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+    select, button, input {
+      font-family: inherit;
+      font-size: 13px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 8px 12px;
+      cursor: pointer;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    select:hover, button:hover { border-color: var(--blue); }
+    button.primary {
+      background: var(--blue);
+      color: #fff;
+      border-color: var(--blue);
+      font-weight: 500;
+    }
+    button.primary:hover { background: #185FA5; border-color: #185FA5; }
+
+    /* ── Metric Cards ── */
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .metric {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+    }
+    .metric .label { font-size: 12px; color: var(--text3); margin-bottom: 6px; }
+    .metric .value { font-size: 24px; font-weight: 600; }
+    .metric .change { font-size: 12px; margin-top: 4px; }
+    .up   { color: var(--green); }
+    .down { color: var(--red);   }
+    .neutral { color: var(--text3); }
+
+    /* ── Main Panels ── */
+    .panels {
+      display: grid;
+      grid-template-columns: 1fr 320px;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+    }
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+    .card-header h2 { font-size: 14px; font-weight: 500; color: var(--text2); }
+
+    /* ── Tabs ── */
+    .tabs { display: flex; gap: 4px; }
+    .tab {
+      font-size: 12px;
+      padding: 4px 10px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: transparent;
+      color: var(--text2);
+    }
+    .tab.active {
+      background: var(--surface2);
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    /* ── Chart ── */
+    .chart-wrap { position: relative; height: 260px; }
+
+    /* ── AI Panel ── */
+    .ai-status {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--text3);
+      margin-bottom: 8px;
+    }
+    .dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--green);
+      flex-shrink: 0;
+    }
+    .dot.loading { background: var(--amber); animation: pulse 1s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+    .ai-box {
+      background: var(--surface2);
+      border-radius: var(--radius-sm);
+      padding: 12px;
+      min-height: 100px;
+      font-size: 13px;
+      line-height: 1.65;
+      color: var(--text);
+      margin-bottom: 12px;
+    }
+    .ask-row { display: flex; gap: 6px; }
+    .ask-row input {
+      flex: 1;
+      padding: 8px 10px;
+      font-size: 13px;
+      background: var(--surface2);
+    }
+
+    /* ── Bottom Row ── */
+    .bottom-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    /* ── Signals ── */
+    .signals { display: flex; flex-direction: column; gap: 6px; }
+    .signal {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+    }
+    .badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 9px;
+      border-radius: 4px;
+      letter-spacing: 0.3px;
+    }
+    .badge.buy  { background: #E1F5EE; color: #0F6E56; }
+    .badge.sell { background: #FAECE7; color: #993C1D; }
+    .badge.hold { background: #F1EFE8; color: #5F5E5A; }
+
+    /* ── Progress Bar ── */
+    .predict-bar { margin-top: 14px; }
+    .predict-label {
+      font-size: 12px;
+      color: var(--text2);
+      margin-bottom: 6px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .bar-track {
+      height: 8px;
+      background: var(--surface2);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 4px;
+      transition: width 0.5s ease, background 0.5s ease;
+    }
+
+    /* ── History Table ── */
+    .history-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .history-row:last-child { border-bottom: none; }
+    .history-row .date { color: var(--text2); }
+
+    /* ── Responsive ── */
+    @media (max-width: 860px) {
+      .metrics  { grid-template-columns: repeat(2, 1fr); }
+      .panels   { grid-template-columns: 1fr; }
+      .bottom-row { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 480px) {
+      body { padding: 12px; }
+      .metrics { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ── Top Bar ── -->
+  <div class="topbar">
+    <h1>📈 <span>AI</span> Stock Prediction Dashboard</h1>
+    <div class="controls">
+      <select id="tickerSel" onchange="changeTicker()">
+        <option value="AAPL">AAPL – Apple</option>
+        <option value="TSLA">TSLA – Tesla</option>
+        <option value="GOOGL">GOOGL – Google</option>
+        <option value="MSFT">MSFT – Microsoft</option>
+        <option value="AMZN">AMZN – Amazon</option>
+        <option value="RELIANCE">RELIANCE – Reliance</option>
+      </select>
+      <select id="rangeSel" onchange="changeTicker()">
+        <option value="1mo">1 Month</option>
+        <option value="3mo">3 Months</option>
+        <option value="6mo" selected>6 Months</option>
+        <option value="1y">1 Year</option>
+      </select>
+      <button class="primary" onclick="refreshAI()">🤖 AI Predict</button>
+    </div>
+  </div>
+
+  <!-- ── Metrics ── -->
+  <div class="metrics">
+    <div class="metric">
+      <div class="label">Current Price</div>
+      <div class="value" id="mPrice">—</div>
+      <div class="change" id="mChange">—</div>
+    </div>
+    <div class="metric">
+      <div class="label">Predicted (7d)</div>
+      <div class="value" id="mPred">—</div>
+      <div class="change" id="mPredDir">—</div>
+    </div>
+    <div class="metric">
+      <div class="label">Market Cap</div>
+      <div class="value" id="mCap">—</div>
+      <div class="change neutral" id="mVol">—</div>
+    </div>
+    <div class="metric">
+      <div class="label">RSI (14)</div>
+      <div class="value" id="mRSI">—</div>
+      <div class="change" id="mRSIStatus">—</div>
+    </div>
+  </div>
+
+  <!-- ── Chart + AI Panel ── -->
+  <div class="panels">
+    <div class="card">
+      <div class="card-header">
+        <h2>Price Chart</h2>
+        <div class="tabs">
+          <button class="tab active" onclick="setView('price',this)">Price</button>
+          <button class="tab" onclick="setView('predict',this)">Prediction</button>
+          <button class="tab" onclick="setView('volume',this)">Volume</button>
+        </div>
+      </div>
+      <div class="chart-wrap">
+        <canvas id="mainChart" role="img" aria-label="Stock price chart with historical and predicted data"></canvas>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h2>AI Analysis</h2></div>
+      <div class="ai-status">
+        <span class="dot" id="aiDot"></span>
+        <span id="aiStatus">Ready – click AI Predict</span>
+      </div>
+      <div class="ai-box" id="aiText">
+        Select a stock and click <strong>AI Predict</strong> to receive a live AI-powered analysis including trend outlook, risk level, and a buy/hold/sell recommendation.
+      </div>
+      <div class="ask-row">
+        <input type="text" id="askInput" placeholder="Ask anything about this stock…" onkeydown="if(event.key==='Enter') askAI()" />
+        <button onclick="askAI()">Ask</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Signals + History ── -->
+  <div class="bottom-row">
+    <div class="card">
+      <div class="card-header"><h2>Technical Signals</h2></div>
+      <div class="signals" id="signals"></div>
+      <div class="predict-bar">
+        <div class="predict-label">
+          <span>Bullish Confidence</span>
+          <span id="confPct">—</span>
+        </div>
+        <div class="bar-track">
+          <div class="bar-fill" id="confBar" style="width:0%"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h2>Recent Price History</h2></div>
+      <div id="historyList"></div>
+    </div>
+  </div>
+
+  <script>
+    /* ─────────────────────────────────────────
+       STOCK DATA (simulated – replace with a
+       real API like yfinance / Alpha Vantage
+       for production use)
+    ───────────────────────────────────────── */
+    const stocks = {
+      AAPL:     { price: 182.50, cap: '$2.84T', vol: '58.2M',  rsi: 54.3, conf: 65, currency: '$' },
+      TSLA:     { price: 248.30, cap: '$790B',  vol: '102.1M', rsi: 61.2, conf: 58, currency: '$' },
+      GOOGL:    { price: 175.40, cap: '$2.21T', vol: '22.8M',  rsi: 49.7, conf: 72, currency: '$' },
+      MSFT:     { price: 415.20, cap: '$3.09T', vol: '18.4M',  rsi: 57.8, conf: 78, currency: '$' },
+      AMZN:     { price: 198.10, cap: '$2.09T', vol: '35.7M',  rsi: 52.1, conf: 68, currency: '$' },
+      RELIANCE: { price: 2847.0, cap: '₹19.3T', vol: '8.4M',   rsi: 46.5, conf: 55, currency: '₹' },
+    };
+
+    const SIGNAL_NAMES  = ['Moving Avg (50d)','Moving Avg (200d)','MACD','Bollinger Bands','RSI (14)','Stochastic'];
+    const BASE_SIGNALS  = ['buy','buy','hold','sell','hold','buy'];
+
+    let currentTicker = 'AAPL';
+    let currentView   = 'price';
+    let chartInstance = null;
+
+    /* ─── Helpers ─── */
+    function genPrices(base, n, vol) {
+      const arr = [base];
+      for (let i = 1; i < n; i++) {
+        const δ = (Math.random() - 0.47) * vol;
+        arr.push(Math.max(arr[i-1] * (1 + δ / 100), base * 0.7));
+      }
+      return arr;
+    }
+
+    function genDates(n) {
+      const out = [];
+      const d = new Date();
+      d.setDate(d.getDate() - n);
+      while (out.length < n) {
+        d.setDate(d.getDate() + 1);
+        if (d.getDay() !== 0 && d.getDay() !== 6)
+          out.push(d.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }));
+      }
+      return out;
+    }
+
+    /* ─── Build / Rebuild Chart ─── */
+    function buildChart(ticker, view) {
+      const s   = stocks[ticker];
+      const sym = s.currency;
+      const vol = ticker === 'TSLA' ? 3.5 : ticker === 'RELIANCE' ? 2 : 2.2;
+
+      const dates     = genDates(90);
+      const historical = genPrices(s.price * 0.88, dates.length, vol);
+      const last       = historical[historical.length - 1];
+
+      /* 14-day prediction */
+      const predict = [last];
+      for (let i = 1; i <= 14; i++)
+        predict.push(predict[i-1] * (1 + (Math.random() * 0.8) / 100));
+
+      const predDates = [];
+      const pd = new Date();
+      while (predDates.length < 14) {
+        pd.setDate(pd.getDate() + 1);
+        if (pd.getDay() !== 0 && pd.getDay() !== 6)
+          predDates.push(pd.toLocaleDateString('en-IN', { month: 'short', day: 'numeric' }));
+      }
+
+      const allLabels = [...dates, ...predDates];
+      const histPad   = [...historical, ...Array(predDates.length).fill(null)];
+      const predPad   = [...Array(dates.length - 1).fill(null), last, ...predict.slice(1)];
+      const volData   = historical.map(() => Math.floor(Math.random() * 80e6 + 20e6));
+
+      if (chartInstance) chartInstance.destroy();
+
+      const ctx = document.getElementById('mainChart').getContext('2d');
+      let datasets = [];
+
+      if (view === 'price' || view === 'predict') {
+        datasets.push({
+          label: 'Historical',
+          data: histPad,
+          borderColor: '#378ADD',
+          backgroundColor: 'rgba(55,138,221,0.08)',
+          borderWidth: 1.5,
+          fill: true,
+          tension: 0.35,
+          pointRadius: 0,
+          spanGaps: false
+        });
+        if (view === 'predict') {
+          datasets.push({
+            label: 'AI Prediction',
+            data: predPad,
+            borderColor: '#1D9E75',
+            borderDash: [5, 3],
+            borderWidth: 2,
+            fill: false,
+            tension: 0.35,
+            pointRadius: 0,
+            spanGaps: false
+          });
+        }
+      } else {
+        datasets.push({
+          label: 'Volume',
+          data: volData,
+          backgroundColor: 'rgba(55,138,221,0.45)',
+          borderColor: '#378ADD',
+          borderWidth: 0,
+          type: 'bar'
+        });
+      }
+
+      chartInstance = new Chart(ctx, {
+        type: view === 'volume' ? 'bar' : 'line',
+        data: { labels: allLabels, datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { intersect: false, mode: 'index' },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: c => {
+                  if (view === 'volume') return `Vol: ${(c.raw/1e6).toFixed(1)}M`;
+                  return `${c.dataset.label}: ${sym}${c.raw ? c.raw.toFixed(2) : '–'}`;
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              ticks: { font: { size: 11 }, color: '#888780', maxTicksLimit: 9 },
+              grid: { display: false }
+            },
+            y: {
+              ticks: {
+                font: { size: 11 }, color: '#888780',
+                callback: v => sym + (view === 'volume' ? (v/1e6).toFixed(0)+'M' : v.toFixed(0))
+              },
+              grid: { color: 'rgba(136,135,128,0.12)' }
+            }
+          }
+        }
+      });
+
+      /* ── Update metric cards ── */
+      const predFinal = predict[predict.length - 1];
+      const pct = ((predFinal - last) / last * 100);
+      const dayChgDir = Math.random() > 0.38;
+      const dayChg    = (Math.random() * 2.5 + 0.1).toFixed(2);
+
+      document.getElementById('mPrice').textContent    = sym + last.toFixed(2);
+      document.getElementById('mChange').textContent   = (dayChgDir ? '+' : '-') + dayChg + '%';
+      document.getElementById('mChange').className     = 'change ' + (dayChgDir ? 'up' : 'down');
+      document.getElementById('mPred').textContent     = sym + predFinal.toFixed(2);
+      document.getElementById('mPredDir').textContent  = (pct >= 0 ? '+' : '') + pct.toFixed(2) + '%';
+      document.getElementById('mPredDir').className    = 'change ' + (pct >= 0 ? 'up' : 'down');
+      document.getElementById('mCap').textContent      = s.cap;
+      document.getElementById('mVol').textContent      = 'Vol: ' + s.vol;
+      document.getElementById('mRSI').textContent      = s.rsi.toFixed(1);
+      const rsiLabel = s.rsi > 70 ? 'Overbought' : s.rsi < 30 ? 'Oversold' : 'Neutral';
+      document.getElementById('mRSIStatus').textContent = rsiLabel;
+      document.getElementById('mRSIStatus').className  = 'change ' + (s.rsi > 70 ? 'down' : s.rsi < 30 ? 'up' : 'neutral');
+
+      /* ── Confidence bar ── */
+      const conf = s.conf;
+      document.getElementById('confPct').textContent   = conf + '%';
+      document.getElementById('confBar').style.width   = conf + '%';
+      document.getElementById('confBar').style.background =
+        conf >= 60 ? '#1D9E75' : conf >= 40 ? '#EF9F27' : '#D85A30';
+
+      /* ── Technical signals ── */
+      const adjusted = BASE_SIGNALS.map(t =>
+        conf >= 65 ? (t === 'sell' ? 'hold' : t) :
+        conf < 45  ? (t === 'buy'  ? 'hold' : t) : t
+      );
+      document.getElementById('signals').innerHTML = SIGNAL_NAMES.map((sig, i) =>
+        `<div class="signal"><span>${sig}</span><span class="badge ${adjusted[i]}">${adjusted[i].toUpperCase()}</span></div>`
+      ).join('');
+
+      /* ── History table ── */
+      const recent = historical.slice(-7).reverse();
+      document.getElementById('historyList').innerHTML = recent.map((p, i) => {
+        const dt  = dates[dates.length - 1 - i];
+        const chg = i < recent.length - 1 ? ((p - recent[i+1]) / recent[i+1] * 100) : 0;
+        return `<div class="history-row">
+          <span class="date">${dt}</span>
+          <span>${sym}${p.toFixed(2)}</span>
+          <span class="${chg >= 0 ? 'up' : 'down'}">${chg >= 0 ? '+' : ''}${chg.toFixed(2)}%</span>
+        </div>`;
+      }).join('');
+    }
+
+    /* ─── Event Handlers ─── */
+    function changeTicker() {
+      currentTicker = document.getElementById('tickerSel').value;
+      document.getElementById('aiText').innerHTML =
+        'Select a stock and click <strong>AI Predict</strong> to receive a live AI-powered analysis.';
+      document.getElementById('aiStatus').textContent = 'Ready – click AI Predict';
+      document.getElementById('aiDot').className = 'dot';
+      buildChart(currentTicker, currentView);
+    }
+
+    function setView(view, btn) {
+      currentView = view;
+      document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+      btn.classList.add('active');
+      buildChart(currentTicker, currentView);
+    }
+
+    /* ─── AI Predict (calls Anthropic API) ─── */
+    async function refreshAI() {
+      const s   = stocks[currentTicker];
+      const sym = s.currency;
+      setAILoading('Generating AI analysis…');
+
+      const prompt = `You are a concise stock market analyst. Analyze ${currentTicker} stock with these current metrics:
+- Current Price: ${sym}${s.price}
+- RSI (14): ${s.rsi}
+- Bullish Confidence Score: ${s.conf}%
+- Market Cap: ${s.cap}
+
+Provide a 3-4 sentence analysis covering:
+1. Short-term trend outlook (next 1-2 weeks)
+2. Key risk factor investors should watch
+3. Clear buy / hold / sell recommendation with a brief reason
+
+Be specific and direct. Do not add disclaimers.`;
+
+      await callAPI(prompt);
+    }
+
+    async function askAI() {
+      const input    = document.getElementById('askInput');
+      const question = input.value.trim();
+      if (!question) return;
+      input.value = '';
+
+      const s   = stocks[currentTicker];
+      const sym = s.currency;
+      setAILoading('Thinking…');
+
+      const prompt = `You are a concise stock analyst for ${currentTicker}.
+Current metrics — Price: ${sym}${s.price}, RSI: ${s.rsi}, Confidence: ${s.conf}%, Market Cap: ${s.cap}.
+User question: "${question}"
+Answer in 2-3 sentences. Be specific and direct.`;
+
+      await callAPI(prompt);
+    }
+
+    async function callAPI(prompt) {
+      try {
+        const res = await fetch('https://api.anthropic.com/v1/messages', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: 'claude-sonnet-4-20250514',
+            max_tokens: 1000,
+            messages: [{ role: 'user', content: prompt }]
+          })
+        });
+        const data = await res.json();
+        if (data.error) throw new Error(data.error.message);
+        const text = data.content?.map(b => b.text || '').join('') || 'No response received.';
+        setAIDone(text);
+      } catch (err) {
+        setAIDone('⚠ Error: ' + err.message + '. Make sure you are running this from a context where the Anthropic API is accessible.');
+      }
+    }
+
+    function setAILoading(msg) {
+      document.getElementById('aiDot').className    = 'dot loading';
+      document.getElementById('aiStatus').textContent = msg;
+      document.getElementById('aiText').textContent  = msg;
+    }
+
+    function setAIDone(text) {
+      document.getElementById('aiDot').className    = 'dot';
+      document.getElementById('aiStatus').textContent = 'Analysis complete';
+      document.getElementById('aiText').textContent  = text;
+    }
+
+    /* ─── Init ─── */
+    buildChart('AAPL', 'price');
+  </script>
+</body>
+</html>

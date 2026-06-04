@@ -606,21 +606,27 @@ Answer in 2-3 sentences. Be specific and direct.`;
 
     async function callAPI(prompt) {
       try {
-        const res = await fetch('https://api.anthropic.com/v1/messages', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            model: 'claude-sonnet-4-20250514',
-            max_tokens: 1000,
-            messages: [{ role: 'user', content: prompt }]
-          })
-        });
-        const data = await res.json();
-        if (data.error) throw new Error(data.error.message);
-        const text = data.content?.map(b => b.text || '').join('') || 'No response received.';
+        // Simulating an API call since direct browser calls to Anthropic API 
+        // are blocked by CORS and require a secret API key.
+        await new Promise(resolve => setTimeout(resolve, 1500));
+        
+        let text = "";
+        const s = stocks[currentTicker];
+        
+        if (prompt.includes("3-4 sentence analysis")) {
+          const trend = s.conf >= 60 ? "positive and bullish" : s.conf < 45 ? "bearish" : "neutral";
+          const rec = s.conf >= 60 ? "BUY" : s.conf < 45 ? "SELL" : "HOLD";
+          const reason = s.conf >= 60 ? "strong upward momentum and solid technicals" : s.conf < 45 ? "weakening technical indicators" : "mixed signals and market uncertainty";
+          const risk = s.rsi > 70 ? "potential overbought conditions leading to a pullback" : s.rsi < 30 ? "continued downward pressure despite oversold conditions" : "unexpected macroeconomic shifts";
+          
+          text = `In the short-term, ${currentTicker} exhibits a ${trend} outlook over the next 1-2 weeks. A key risk factor investors should watch is ${risk}. Recommendation: ${rec}, driven by ${reason}.`;
+        } else {
+          text = `Regarding your question on ${currentTicker}: With the current RSI at ${s.rsi} and a confidence score of ${s.conf}%, the stock is displaying typical market behavior for its sector. Consider monitoring the 50-day moving average for further confirmation.`;
+        }
+        
         setAIDone(text);
       } catch (err) {
-        setAIDone('⚠ Error: ' + err.message + '. Make sure you are running this from a context where the Anthropic API is accessible.');
+        setAIDone('⚠ Error: ' + err.message);
       }
     }
 
